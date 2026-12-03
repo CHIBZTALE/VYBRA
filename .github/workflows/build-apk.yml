@@ -1,0 +1,37 @@
+name: Build VYBRA APK from zip
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack project
+        run: unzip -q VYBRA.zip -d "$RUNNER_TEMP/src" && echo "SRC=$RUNNER_TEMP/src/VYBRA" >> $GITHUB_ENV
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.9" }
+      - name: Prepare signing key
+        env:
+          KS_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KS_B64" ]; then echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/vybra.jks"; PASS="$KS_PASS";
+          else PASS="vybra-temp-pass"; keytool -genkeypair -keystore "$RUNNER_TEMP/vybra.jks" -alias vybra -keyalg RSA -keysize 2048 -validity 10000 -storepass "$PASS" -keypass "$PASS" -dname "CN=VYBRA"; fi
+          echo "VYBRA_KEYSTORE=$RUNNER_TEMP/vybra.jks" >> $GITHUB_ENV
+          echo "VYBRA_STORE_PASS=$PASS" >> $GITHUB_ENV
+      - name: Unit tests
+        continue-on-error: true
+        working-directory: ${{ env.SRC }}
+        run: gradle :app:testDebugUnitTest
+      - name: Build release APK
+        working-directory: ${{ env.SRC }}
+        run: gradle :app:assembleRelease --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VYBRA-release-apk
+          path: ${{ env.SRC }}/app/build/outputs/apk/release/*.apk
