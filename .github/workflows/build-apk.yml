@@ -12,7 +12,11 @@ jobs:
         run: unzip -q VYBRA.zip -d "$RUNNER_TEMP/src" && echo "SRC=$RUNNER_TEMP/src/VYBRA" >> $GITHUB_ENV
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
-      - uses: android-actions/setup-android@v3
+      - name: Prepare Android SDK
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "platforms;android-35" "build-tools;35.0.0"
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.9" }
       - name: Prepare signing key
@@ -35,3 +39,4 @@ jobs:
         with:
           name: VYBRA-release-apk
           path: ${{ env.SRC }}/app/build/outputs/apk/release/*.apk
+
